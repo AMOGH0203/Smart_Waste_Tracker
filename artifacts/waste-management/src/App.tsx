@@ -11,6 +11,7 @@ import BinDetail from "@/pages/bin-detail";
 import Alerts from "@/pages/alerts";
 import Routes from "@/pages/routes";
 import MapPage from "@/pages/map";
+import CollectPage from "@/pages/collect";
 import { useBinStream } from "@/hooks/use-bin-stream";
 
 const queryClient = new QueryClient({
@@ -25,17 +26,22 @@ const queryClient = new QueryClient({
 function Router() {
   useBinStream();
   return (
-    <Layout>
-      <Switch>
-        <Route path="/" component={Dashboard} />
-        <Route path="/bins" component={Bins} />
-        <Route path="/bins/:id" component={BinDetail} />
-        <Route path="/alerts" component={Alerts} />
-        <Route path="/routes" component={Routes} />
-        <Route path="/map" component={MapPage} />
-        <Route component={NotFound} />
-      </Switch>
-    </Layout>
+    <Switch>
+      <Route path="/collect" component={CollectPage} />
+      <Route>
+        <Layout>
+          <Switch>
+            <Route path="/" component={Dashboard} />
+            <Route path="/bins" component={Bins} />
+            <Route path="/bins/:id" component={BinDetail} />
+            <Route path="/alerts" component={Alerts} />
+            <Route path="/routes" component={Routes} />
+            <Route path="/map" component={MapPage} />
+            <Route component={NotFound} />
+          </Switch>
+        </Layout>
+      </Route>
+    </Switch>
   );
 }
 

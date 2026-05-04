@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Trash2, BellRing, Route as RouteIcon, Map, Download } from "lucide-react";
+import { LayoutDashboard, Trash2, BellRing, Route as RouteIcon, Map, Download, Smartphone } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 import { ExportDialog } from "./export-dialog";
 
@@ -14,6 +14,7 @@ export function Sidebar() {
     { href: "/map", label: "Map", icon: Map },
     { href: "/alerts", label: "Alerts", icon: BellRing },
     { href: "/routes", label: "Routes", icon: RouteIcon },
+    { href: "/collect", label: "Field View", icon: Smartphone },
   ];
 
   return (
