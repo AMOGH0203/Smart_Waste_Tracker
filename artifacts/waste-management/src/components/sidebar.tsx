@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Trash2, BellRing, Route as RouteIcon } from "lucide-react";
+import { LayoutDashboard, Trash2, BellRing, Route as RouteIcon, Map } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 
 export function Sidebar() {
@@ -8,6 +8,7 @@ export function Sidebar() {
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/bins", label: "Bins", icon: Trash2 },
+    { href: "/map", label: "Map", icon: Map },
     { href: "/alerts", label: "Alerts", icon: BellRing },
     { href: "/routes", label: "Routes", icon: RouteIcon },
   ];

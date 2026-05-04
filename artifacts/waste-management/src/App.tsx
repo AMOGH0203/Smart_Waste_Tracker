@@ -10,6 +10,7 @@ import Bins from "@/pages/bins";
 import BinDetail from "@/pages/bin-detail";
 import Alerts from "@/pages/alerts";
 import Routes from "@/pages/routes";
+import MapPage from "@/pages/map";
 import { useBinStream } from "@/hooks/use-bin-stream";
 
 const queryClient = new QueryClient({
@@ -31,6 +32,7 @@ function Router() {
         <Route path="/bins/:id" component={BinDetail} />
         <Route path="/alerts" component={Alerts} />
         <Route path="/routes" component={Routes} />
+        <Route path="/map" component={MapPage} />
         <Route component={NotFound} />
       </Switch>
     </Layout>
