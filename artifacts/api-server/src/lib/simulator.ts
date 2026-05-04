@@ -1,8 +1,11 @@
 import { db } from "@workspace/db";
 import { binsTable, binReadingsTable, alertsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { eq, gte, and } from "drizzle-orm";
 import { sseManager } from "./sse";
 import { logger } from "./logger";
+
+const OVERFLOW_THRESHOLD_MS = 10 * 60 * 1000;
+const DEDUP_WINDOW_MS = 10 * 60 * 1000;
 
 function computeStatus(level: number): "ok" | "warning" | "critical" {
   if (level >= 90) return "critical";
@@ -10,10 +13,63 @@ function computeStatus(level: number): "ok" | "warning" | "critical" {
   return "ok";
 }
 
+async function overflowWatchdog(bins: typeof binsTable.$inferSelect[]) {
+  const now = Date.now();
+  const stuckBins = bins.filter(
+    (b) => b.level >= 99 && now - new Date(b.lastUpdated).getTime() >= OVERFLOW_THRESHOLD_MS
+  );
+  if (stuckBins.length === 0) return;
+
+  const dedupCutoff = new Date(now - DEDUP_WINDOW_MS);
+  const recentAlerts = await db
+    .select()
+    .from(alertsTable)
+    .where(and(gte(alertsTable.createdAt, dedupCutoff)));
+  const recentBinIds = new Set(
+    recentAlerts
+      .filter((a) => a.type === "overflow_stuck")
+      .map((a) => a.binId)
+  );
+
+  for (const bin of stuckBins) {
+    if (recentBinIds.has(bin.id)) continue;
+
+    const minutesOverflow = Math.round(
+      (now - new Date(bin.lastUpdated).getTime()) / 60_000
+    );
+    const message = `${bin.name} has been at full capacity for ${minutesOverflow} min — overflow risk, no collection detected`;
+
+    const [alert] = await db
+      .insert(alertsTable)
+      .values({
+        binId: bin.id,
+        binName: bin.name,
+        binZone: bin.zone,
+        type: "overflow_stuck",
+        severity: "critical",
+        message,
+        acknowledged: false,
+      })
+      .returning();
+
+    sseManager.broadcast({
+      type: "alert-created",
+      data: { ...alert, createdAt: alert.createdAt.toISOString() },
+    });
+
+    logger.warn(
+      { binId: bin.id, minutesOverflow },
+      "Overflow watchdog: bin stuck at capacity"
+    );
+  }
+}
+
 async function tick() {
   try {
     const bins = await db.select().from(binsTable);
     if (bins.length === 0) return;
+
+    await overflowWatchdog(bins);
 
     const count = Math.min(bins.length, 3 + Math.floor(Math.random() * 3));
     const shuffled = [...bins].sort(() => Math.random() - 0.5).slice(0, count);

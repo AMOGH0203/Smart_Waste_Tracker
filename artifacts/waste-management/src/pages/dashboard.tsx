@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, Trash2, Route as RouteIcon, TrendingUp } from "lucide-react";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from "recharts";
 import { Badge } from "@/components/ui/badge";
+import { OverflowWarnings } from "@/components/overflow-warnings";
 
 export default function Dashboard() {
   const { data: dashboard, isLoading } = useGetDashboard();
@@ -34,6 +35,8 @@ export default function Dashboard() {
         <h1 className="text-3xl font-bold font-sans tracking-tight text-primary">System Overview</h1>
         <p className="text-muted-foreground font-mono text-sm mt-1">Live network telemetry & operations</p>
       </div>
+
+      <OverflowWarnings />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="bg-card border-card-border">
