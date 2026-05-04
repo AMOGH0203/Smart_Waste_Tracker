@@ -10,6 +10,7 @@ import Bins from "@/pages/bins";
 import BinDetail from "@/pages/bin-detail";
 import Alerts from "@/pages/alerts";
 import Routes from "@/pages/routes";
+import { useBinStream } from "@/hooks/use-bin-stream";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -21,6 +22,7 @@ const queryClient = new QueryClient({
 });
 
 function Router() {
+  useBinStream();
   return (
     <Layout>
       <Switch>

@@ -8,8 +8,28 @@ import {
   CollectBinParams,
   GetBinHistoryParams,
 } from "@workspace/api-zod";
+import { sseManager } from "../lib/sse";
 
 const router: IRouter = Router();
+
+router.get("/bins/stream", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+
+  sseManager.add(res);
+  res.write("event: connected\ndata: {}\n\n");
+
+  const heartbeat = setInterval(() => {
+    res.write("event: heartbeat\ndata: {}\n\n");
+  }, 15_000);
+
+  req.on("close", () => {
+    clearInterval(heartbeat);
+    sseManager.remove(res);
+  });
+});
 
 router.get("/bins", async (req, res) => {
   const query = ListBinsQueryParams.parse(req.query);
