@@ -8,6 +8,7 @@ import {
   getListAlertsQueryKey,
   getGetBinQueryKey,
 } from "@workspace/api-client-react";
+import { zoneEventBus } from "@/lib/zone-events";
 
 export function useBinStream() {
   const queryClient = useQueryClient();
@@ -43,6 +44,19 @@ export function useBinStream() {
           duration: 4000,
         });
       }
+    });
+
+    es.addEventListener("zone-critical", (e) => {
+      const payload = JSON.parse(e.data);
+      zoneEventBus.emit(payload);
+      toast.warning(`Auto-Optimize Suggested: ${payload.zone}`, {
+        description: `${payload.stuckCount} bins in ${payload.zone} have been at full capacity. New routes recommended.`,
+        duration: 12000,
+        action: {
+          label: "View Dashboard",
+          onClick: () => { window.location.hash = ""; window.history.pushState({}, "", "/"); },
+        },
+      });
     });
 
     es.addEventListener("heartbeat", () => {});

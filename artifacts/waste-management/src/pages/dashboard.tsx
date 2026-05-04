@@ -5,6 +5,7 @@ import { AlertCircle, Trash2, Route as RouteIcon, TrendingUp } from "lucide-reac
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { OverflowWarnings } from "@/components/overflow-warnings";
+import { ZoneSuggestions } from "@/components/zone-suggestions";
 
 export default function Dashboard() {
   const { data: dashboard, isLoading } = useGetDashboard();
@@ -35,6 +36,8 @@ export default function Dashboard() {
         <h1 className="text-3xl font-bold font-sans tracking-tight text-primary">System Overview</h1>
         <p className="text-muted-foreground font-mono text-sm mt-1">Live network telemetry & operations</p>
       </div>
+
+      <ZoneSuggestions />
 
       <OverflowWarnings />
 

@@ -6,6 +6,10 @@ import { logger } from "./logger";
 
 const OVERFLOW_THRESHOLD_MS = 10 * 60 * 1000;
 const DEDUP_WINDOW_MS = 10 * 60 * 1000;
+const ZONE_CRITICAL_THRESHOLD = 3;
+const ZONE_CRITICAL_DEDUP_MS = 15 * 60 * 1000;
+
+const zoneCriticalLastEmit = new Map<string, number>();
 
 function computeStatus(level: number): "ok" | "warning" | "critical" {
   if (level >= 90) return "critical";
@@ -13,8 +17,9 @@ function computeStatus(level: number): "ok" | "warning" | "critical" {
   return "ok";
 }
 
-async function overflowWatchdog(bins: typeof binsTable.$inferSelect[]) {
+async function overflowWatchdog(bins: (typeof binsTable.$inferSelect)[]) {
   const now = Date.now();
+
   const stuckBins = bins.filter(
     (b) => b.level >= 99 && now - new Date(b.lastUpdated).getTime() >= OVERFLOW_THRESHOLD_MS
   );
@@ -25,6 +30,7 @@ async function overflowWatchdog(bins: typeof binsTable.$inferSelect[]) {
     .select()
     .from(alertsTable)
     .where(and(gte(alertsTable.createdAt, dedupCutoff)));
+
   const recentBinIds = new Set(
     recentAlerts
       .filter((a) => a.type === "overflow_stuck")
@@ -60,6 +66,37 @@ async function overflowWatchdog(bins: typeof binsTable.$inferSelect[]) {
     logger.warn(
       { binId: bin.id, minutesOverflow },
       "Overflow watchdog: bin stuck at capacity"
+    );
+  }
+
+  const byZone = new Map<string, (typeof binsTable.$inferSelect)[]>();
+  for (const bin of stuckBins) {
+    const existing = byZone.get(bin.zone) ?? [];
+    existing.push(bin);
+    byZone.set(bin.zone, existing);
+  }
+
+  for (const [zone, zoneBins] of byZone.entries()) {
+    if (zoneBins.length < ZONE_CRITICAL_THRESHOLD) continue;
+
+    const lastEmit = zoneCriticalLastEmit.get(zone) ?? 0;
+    if (now - lastEmit < ZONE_CRITICAL_DEDUP_MS) continue;
+
+    zoneCriticalLastEmit.set(zone, now);
+
+    sseManager.broadcast({
+      type: "zone-critical",
+      data: {
+        zone,
+        stuckCount: zoneBins.length,
+        bins: zoneBins.map((b) => ({ id: b.id, name: b.name, address: b.address })),
+        triggeredAt: new Date(now).toISOString(),
+      },
+    });
+
+    logger.warn(
+      { zone, stuckCount: zoneBins.length },
+      "Zone critical: auto-optimization suggested"
     );
   }
 }
