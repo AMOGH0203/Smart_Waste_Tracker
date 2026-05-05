@@ -79,7 +79,10 @@ router.post("/bins/:id/collect", async (req, res) => {
     .set({ level: 0, status: "ok", lastUpdated: new Date() })
     .where(eq(binsTable.id, id))
     .returning();
-  res.json(formatBin(updated));
+
+  const formatted = formatBin(updated);
+  sseManager.broadcast({ type: "bin-update", data: formatted });
+  res.json(formatted);
 });
 
 router.get("/bins/:id/history", async (req, res) => {

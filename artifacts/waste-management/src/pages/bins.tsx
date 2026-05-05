@@ -121,7 +121,7 @@ export default function Bins() {
                     </div>
                     <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
                       <div 
-                        className={`h-full ${
+                        className={`h-full transition-all duration-700 ease-in-out ${
                           bin.level > 90 ? 'bg-destructive' : 
                           bin.level > 70 ? 'bg-chart-2' : 'bg-primary'
                         }`}

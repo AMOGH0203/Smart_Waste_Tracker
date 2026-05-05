@@ -8,7 +8,13 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { ArrowLeft, Battery, MapPin, Trash2, CheckCircle2, Activity, ShieldAlert } from "lucide-react";
 import { Link } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
-import { getGetBinQueryKey, getGetBinHistoryQueryKey } from "@workspace/api-client-react";
+import {
+  getGetBinQueryKey,
+  getGetBinHistoryQueryKey,
+  getListBinsQueryKey,
+  getGetBinStatsQueryKey,
+  getGetDashboardQueryKey,
+} from "@workspace/api-client-react";
 import { toast } from "sonner";
 
 export default function BinDetail() {
@@ -28,7 +34,11 @@ export default function BinDetail() {
     mutation: {
       onSuccess: (updatedBin) => {
         queryClient.setQueryData(getGetBinQueryKey(binId), updatedBin);
-        toast.success(`Bin ${updatedBin.name} marked as collected`);
+        queryClient.invalidateQueries({ queryKey: getGetBinHistoryQueryKey(binId) });
+        queryClient.invalidateQueries({ queryKey: getListBinsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetBinStatsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+        toast.success(`${updatedBin.name} collected — reset to 0%`, { duration: 4000 });
       },
       onError: () => {
         toast.error("Failed to mark bin as collected");
