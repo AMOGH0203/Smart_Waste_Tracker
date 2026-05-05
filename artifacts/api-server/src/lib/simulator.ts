@@ -111,8 +111,11 @@ async function tick() {
     const count = Math.min(bins.length, 3 + Math.floor(Math.random() * 3));
     const shuffled = [...bins].sort(() => Math.random() - 0.5).slice(0, count);
 
+    const hour = new Date().getHours();
+    const collectionWindowOpen = hour >= 7 && hour < 17;
+
     for (const bin of shuffled) {
-      if (bin.level >= 99 && Math.random() < 0.25) {
+      if (bin.level >= 99 && collectionWindowOpen && Math.random() < 0.25) {
         const levelAtCollection = bin.level;
         const [reset] = await db
           .update(binsTable)

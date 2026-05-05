@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   Wifi,
 } from "lucide-react";
+import { CollectionWindow } from "@/components/collection-window";
 
 const STATUS_COLOR = {
   ok: { text: "text-emerald-400", bg: "bg-emerald-400/15", bar: "#10b981", label: "OK" },
@@ -170,7 +171,7 @@ export default function CollectPage() {
           </div>
         </div>
 
-        <div className="px-4 pb-3">
+        <div className="px-4 pb-2">
           <div className="h-2 bg-muted rounded-full overflow-hidden">
             <motion.div
               className="h-full rounded-full bg-primary"
@@ -182,6 +183,10 @@ export default function CollectPage() {
             <span>{Math.round(progressPct)}% complete</span>
             <span>{totalBins - doneCount} remaining</span>
           </div>
+        </div>
+
+        <div className="px-4 pb-3">
+          <CollectionWindow compact />
         </div>
       </header>
 
