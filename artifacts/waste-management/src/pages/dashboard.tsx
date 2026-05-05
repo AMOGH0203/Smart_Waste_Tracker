@@ -6,6 +6,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { Badge } from "@/components/ui/badge";
 import { OverflowWarnings } from "@/components/overflow-warnings";
 import { ZoneSuggestions } from "@/components/zone-suggestions";
+import { NetworkHealthScore } from "@/components/network-health-score";
 
 export default function Dashboard() {
   const { data: dashboard, isLoading } = useGetDashboard();
@@ -38,6 +39,8 @@ export default function Dashboard() {
       </div>
 
       <ZoneSuggestions />
+
+      <NetworkHealthScore />
 
       <OverflowWarnings />
 
