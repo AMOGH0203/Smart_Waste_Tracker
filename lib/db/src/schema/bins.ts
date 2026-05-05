@@ -31,3 +31,14 @@ export const binReadingsTable = pgTable("bin_readings", {
 export const insertBinReadingSchema = createInsertSchema(binReadingsTable).omit({ id: true, recordedAt: true });
 export type InsertBinReading = z.infer<typeof insertBinReadingSchema>;
 export type BinReading = typeof binReadingsTable.$inferSelect;
+
+export const binCollectionsTable = pgTable("bin_collections", {
+  id: serial("id").primaryKey(),
+  binId: integer("bin_id").notNull().references(() => binsTable.id),
+  binName: text("bin_name").notNull(),
+  zone: text("zone").notNull(),
+  levelAtCollection: real("level_at_collection").notNull(),
+  collectedAt: timestamp("collected_at").notNull().defaultNow(),
+});
+
+export type BinCollection = typeof binCollectionsTable.$inferSelect;

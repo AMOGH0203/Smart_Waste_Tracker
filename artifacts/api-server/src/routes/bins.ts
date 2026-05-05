@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db } from "@workspace/db";
-import { binsTable, binReadingsTable } from "@workspace/db";
+import { binsTable, binReadingsTable, binCollectionsTable } from "@workspace/db";
 import { eq, desc } from "drizzle-orm";
 import {
   ListBinsQueryParams,
@@ -74,6 +74,12 @@ router.post("/bins/:id/collect", async (req, res) => {
   if (!bin) return res.status(404).json({ error: "Bin not found" });
 
   await db.insert(binReadingsTable).values({ binId: id, level: bin.level });
+  await db.insert(binCollectionsTable).values({
+    binId: id,
+    binName: bin.name,
+    zone: bin.zone,
+    levelAtCollection: bin.level,
+  });
   const [updated] = await db
     .update(binsTable)
     .set({ level: 0, status: "ok", lastUpdated: new Date() })
@@ -83,6 +89,24 @@ router.post("/bins/:id/collect", async (req, res) => {
   const formatted = formatBin(updated);
   sseManager.broadcast({ type: "bin-update", data: formatted });
   res.json(formatted);
+});
+
+router.get("/bins/:id/collections", async (req, res) => {
+  const { id } = GetBinParams.parse({ id: Number(req.params.id) });
+  const collections = await db
+    .select()
+    .from(binCollectionsTable)
+    .where(eq(binCollectionsTable.binId, id))
+    .orderBy(desc(binCollectionsTable.collectedAt))
+    .limit(50);
+  res.json(collections.map((c) => ({
+    id: c.id,
+    binId: c.binId,
+    binName: c.binName,
+    zone: c.zone,
+    levelAtCollection: c.levelAtCollection,
+    collectedAt: c.collectedAt.toISOString(),
+  })));
 });
 
 router.get("/bins/:id/history", async (req, res) => {
