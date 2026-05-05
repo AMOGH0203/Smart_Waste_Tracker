@@ -193,8 +193,67 @@ async function tick() {
 }
 
 const INTERVAL_MS = 30_000;
+const SCHEDULER_INTERVAL_MS = 60_000;
+
+const sentNotifications = new Set<string>();
+
+function todayKey(type: string) {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${type}`;
+}
+
+async function schedulerTick() {
+  try {
+    const now = new Date();
+    const h = now.getHours();
+    const m = now.getMinutes();
+
+    if (h === 7 && m === 0) {
+      const key = todayKey("window-open");
+      if (!sentNotifications.has(key)) {
+        sentNotifications.add(key);
+        const bins = await db.select().from(binsTable);
+        const critical = bins.filter((b) => b.status === "critical");
+        const warning = bins.filter((b) => b.status === "warning");
+        sseManager.broadcast({
+          type: "window-open",
+          data: {
+            time: now.toISOString(),
+            criticalCount: critical.length,
+            warningCount: warning.length,
+            criticalBins: critical.map((b) => ({ id: b.id, name: b.name, zone: b.zone, level: b.level })),
+          },
+        });
+        logger.info({ critical: critical.length, warning: warning.length }, "Scheduled: window-open notification sent");
+      }
+    }
+
+    if (h === 16 && m === 45) {
+      const key = todayKey("window-closing");
+      if (!sentNotifications.has(key)) {
+        sentNotifications.add(key);
+        const bins = await db.select().from(binsTable);
+        const pending = bins.filter((b) => b.status !== "ok");
+        sseManager.broadcast({
+          type: "window-closing",
+          data: {
+            time: now.toISOString(),
+            minutesRemaining: 15,
+            pendingCount: pending.length,
+            pendingBins: pending.map((b) => ({ id: b.id, name: b.name, zone: b.zone, level: b.level, status: b.status })),
+          },
+        });
+        logger.info({ pending: pending.length }, "Scheduled: window-closing notification sent");
+      }
+    }
+  } catch (err) {
+    logger.error({ err }, "Scheduler tick failed");
+  }
+}
 
 export function startSimulator() {
   logger.info({ intervalMs: INTERVAL_MS }, "IoT simulator started");
   setInterval(tick, INTERVAL_MS);
+  setInterval(schedulerTick, SCHEDULER_INTERVAL_MS);
+  schedulerTick();
 }
