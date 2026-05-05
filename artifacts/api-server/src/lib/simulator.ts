@@ -1,5 +1,5 @@
 import { db } from "@workspace/db";
-import { binsTable, binReadingsTable, alertsTable } from "@workspace/db";
+import { binsTable, binReadingsTable, alertsTable, binCollectionsTable } from "@workspace/db";
 import { eq, gte, and } from "drizzle-orm";
 import { sseManager } from "./sse";
 import { logger } from "./logger";
@@ -112,6 +112,26 @@ async function tick() {
     const shuffled = [...bins].sort(() => Math.random() - 0.5).slice(0, count);
 
     for (const bin of shuffled) {
+      if (bin.level >= 99 && Math.random() < 0.25) {
+        const levelAtCollection = bin.level;
+        const [reset] = await db
+          .update(binsTable)
+          .set({ level: 0, status: "ok", lastUpdated: new Date() })
+          .where(eq(binsTable.id, bin.id))
+          .returning();
+        await db.insert(binReadingsTable).values({ binId: bin.id, level: 0 });
+        await db.insert(binCollectionsTable).values({
+          binId: bin.id,
+          binName: bin.name,
+          zone: bin.zone,
+          levelAtCollection,
+        });
+        const formatted = { ...reset, lastUpdated: reset.lastUpdated.toISOString() };
+        sseManager.broadcast({ type: "bin-update", data: formatted });
+        logger.info({ binId: bin.id, levelAtCollection }, "IoT auto-collection: bin emptied by truck");
+        continue;
+      }
+
       if (bin.level >= 100) continue;
 
       const delta = 2 + Math.random() * 6;

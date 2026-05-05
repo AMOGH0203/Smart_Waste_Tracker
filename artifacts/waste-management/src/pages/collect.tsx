@@ -1,11 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   useListRoutes,
-  useCollectBin,
-  getListRoutesQueryKey,
+  useListBins,
   getListBinsQueryKey,
   getGetBinStatsQueryKey,
   getGetDashboardQueryKey,
+  getListAlertsQueryKey,
+  getGetBinQueryKey,
 } from "@workspace/api-client-react";
 import type { ListRoutesResponseItem } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   CheckCircle2,
   Circle,
-  ChevronLeft,
   ChevronDown,
   MapPin,
   Clock,
@@ -23,6 +23,7 @@ import {
   AlertTriangle,
   Battery,
   ArrowLeft,
+  Wifi,
 } from "lucide-react";
 
 const STATUS_COLOR = {
@@ -38,38 +39,58 @@ function FillBar({ level, status }: { level: number; status: string }) {
       <motion.div
         className="h-full rounded-full"
         style={{ background: color }}
-        initial={{ width: 0 }}
+        initial={false}
         animate={{ width: `${level}%` }}
-        transition={{ duration: 0.5, ease: "easeOut" }}
+        transition={{ duration: 0.8, ease: "easeInOut" }}
       />
     </div>
   );
 }
 
-export default function CollectPage() {
-  const [, navigate] = useLocation();
+function useLiveBinStream() {
   const queryClient = useQueryClient();
-  const { data: routes = [], isLoading } = useListRoutes();
-  const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
-  const [collectedIds, setCollectedIds] = useState<Set<number>>(new Set());
-  const [showPicker, setShowPicker] = useState(false);
-  const [allDone, setAllDone] = useState(false);
+  const esRef = useRef<EventSource | null>(null);
 
-  const collectMutation = useCollectBin({
-    mutation: {
-      onSuccess: (updatedBin, vars) => {
-        setCollectedIds((prev) => {
-          const next = new Set(prev);
-          next.add(vars.id);
-          return next;
-        });
-        queryClient.invalidateQueries({ queryKey: getListRoutesQueryKey() });
+  useEffect(() => {
+    const connect = () => {
+      const es = new EventSource("/api/bins/stream");
+      esRef.current = es;
+
+      es.addEventListener("bin-update", (e) => {
+        const bin = JSON.parse(e.data);
         queryClient.invalidateQueries({ queryKey: getListBinsQueryKey() });
+        queryClient.invalidateQueries({ queryKey: getGetBinQueryKey(bin.id) });
         queryClient.invalidateQueries({ queryKey: getGetBinStatsQueryKey() });
         queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
-      },
-    },
-  });
+        queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
+      });
+
+      es.onerror = () => {
+        es.close();
+        setTimeout(connect, 5000);
+      };
+    };
+
+    connect();
+
+    return () => {
+      esRef.current?.close();
+      esRef.current = null;
+    };
+  }, [queryClient]);
+}
+
+export default function CollectPage() {
+  const [, navigate] = useLocation();
+  const { data: routes = [], isLoading } = useListRoutes();
+  const { data: liveBins = [] } = useListBins();
+  const [selectedRouteId, setSelectedRouteId] = useState<number | null>(null);
+  const [showPicker, setShowPicker] = useState(false);
+  const [celebrationShown, setCelebrationShown] = useState(false);
+
+  useLiveBinStream();
+
+  const liveBinsMap = new Map(liveBins.map((b) => [b.id, b]));
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? null;
 
@@ -81,25 +102,26 @@ export default function CollectPage() {
   }, [routes, selectedRouteId]);
 
   useEffect(() => {
-    if (selectedRoute && selectedRoute.bins.length > 0) {
-      const total = selectedRoute.bins.length;
-      const done = selectedRoute.bins.filter((b) => collectedIds.has(b.id)).length;
-      if (done === total && done > 0) {
-        setAllDone(true);
-      }
-    }
-  }, [collectedIds, selectedRoute]);
-
-  useEffect(() => {
-    setCollectedIds(new Set());
-    setAllDone(false);
+    setCelebrationShown(false);
   }, [selectedRouteId]);
 
-  const bins = selectedRoute?.bins ?? [];
-  const sortedBins = [...bins].sort((a, b) => b.level - a.level);
-  const totalBins = bins.length;
-  const doneCount = bins.filter((b) => collectedIds.has(b.id)).length;
+  const routeBins = selectedRoute?.bins ?? [];
+
+  const enrichedBins = routeBins.map((b) => {
+    const live = liveBinsMap.get(b.id);
+    return live ?? b;
+  });
+
+  const sortedBins = [...enrichedBins].sort((a, b) => b.level - a.level);
+  const totalBins = enrichedBins.length;
+  const collectedBins = enrichedBins.filter((b) => b.level <= 2);
+  const doneCount = collectedBins.length;
   const progressPct = totalBins > 0 ? (doneCount / totalBins) * 100 : 0;
+  const allDone = totalBins > 0 && doneCount === totalBins && !celebrationShown;
+
+  useEffect(() => {
+    if (allDone) setCelebrationShown(true);
+  }, [allDone]);
 
   if (isLoading) {
     return (
@@ -137,11 +159,14 @@ export default function CollectPage() {
           </button>
           <div className="flex-1">
             <div className="font-mono font-bold text-sm text-primary">FIELD COLLECTOR</div>
-            <div className="text-xs text-muted-foreground font-mono">SYS:WASTE operations</div>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-mono">
+              <Wifi className="w-3 h-3 text-primary animate-pulse" />
+              Live sensor feed
+            </div>
           </div>
           <div className="text-right">
             <div className="font-mono font-bold text-sm">{doneCount}/{totalBins}</div>
-            <div className="text-xs text-muted-foreground">collected</div>
+            <div className="text-xs text-muted-foreground">confirmed</div>
           </div>
         </div>
 
@@ -150,7 +175,7 @@ export default function CollectPage() {
             <motion.div
               className="h-full rounded-full bg-primary"
               animate={{ width: `${progressPct}%` }}
-              transition={{ duration: 0.4 }}
+              transition={{ duration: 0.6 }}
             />
           </div>
           <div className="flex justify-between text-[10px] font-mono text-muted-foreground mt-1">
@@ -208,7 +233,7 @@ export default function CollectPage() {
 
       <div className="flex-1 px-4 pb-6 space-y-3">
         <AnimatePresence mode="wait">
-          {allDone ? (
+          {celebrationShown ? (
             <motion.div
               key="done"
               initial={{ opacity: 0, scale: 0.95 }}
@@ -223,7 +248,8 @@ export default function CollectPage() {
                 <CheckCircle2 className="w-20 h-20 text-primary mb-4" />
               </motion.div>
               <h2 className="font-mono font-bold text-xl mb-2">Route Complete</h2>
-              <p className="text-muted-foreground text-sm mb-6">All {totalBins} bins collected successfully.</p>
+              <p className="text-muted-foreground text-sm mb-2">All {totalBins} bins confirmed empty by sensors.</p>
+              <p className="text-xs text-muted-foreground/60 font-mono mb-6">Collection auto-logged to audit trail</p>
               <button
                 onClick={() => navigate("/routes")}
                 className="flex items-center gap-2 px-5 py-3 bg-primary text-primary-foreground rounded-xl font-mono text-sm font-bold"
@@ -234,19 +260,18 @@ export default function CollectPage() {
           ) : (
             <motion.div key="list" className="space-y-3 pt-1">
               {sortedBins.map((bin, i) => {
-                const isCollected = collectedIds.has(bin.id);
+                const isCollected = bin.level <= 2;
                 const status = bin.status as keyof typeof STATUS_COLOR;
                 const colors = STATUS_COLOR[status] ?? STATUS_COLOR.ok;
-                const isPending = collectMutation.isPending && collectMutation.variables?.id === bin.id;
 
                 return (
                   <motion.div
                     key={bin.id}
                     layout
                     initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: isCollected ? 0.5 : 1, y: 0 }}
+                    animate={{ opacity: isCollected ? 0.55 : 1, y: 0 }}
                     transition={{ delay: i * 0.04 }}
-                    className={`bg-card border rounded-2xl overflow-hidden transition-all ${
+                    className={`bg-card border rounded-2xl overflow-hidden transition-colors ${
                       isCollected
                         ? "border-primary/30"
                         : status === "critical"
@@ -277,15 +302,13 @@ export default function CollectPage() {
                           <div className={`text-xl font-mono font-bold ${isCollected ? "text-primary" : colors.text}`}>
                             {isCollected ? "0%" : `${Math.round(bin.level)}%`}
                           </div>
-                          <div className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${colors.bg} ${colors.text}`}>
-                            {isCollected ? "Collected" : colors.label}
+                          <div className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${isCollected ? "bg-primary/15 text-primary" : `${colors.bg} ${colors.text}`}`}>
+                            {isCollected ? "Confirmed" : colors.label}
                           </div>
                         </div>
                       </div>
 
-                      {!isCollected && (
-                        <FillBar level={bin.level} status={bin.status} />
-                      )}
+                      {!isCollected && <FillBar level={bin.level} status={bin.status} />}
 
                       <div className="flex items-center justify-between mt-3">
                         <div className="flex items-center gap-3 text-xs text-muted-foreground font-mono">
@@ -298,29 +321,15 @@ export default function CollectPage() {
                           <span className="text-[10px] opacity-70">{bin.sensorId}</span>
                         </div>
 
-                        {!isCollected && (
-                          <button
-                            onClick={() => collectMutation.mutate({ id: bin.id })}
-                            disabled={isPending}
-                            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-mono font-bold transition-all ${
-                              status === "critical"
-                                ? "bg-red-500/20 text-red-300 border border-red-500/40 hover:bg-red-500/30 active:scale-95"
-                                : "bg-primary/15 text-primary border border-primary/30 hover:bg-primary/25 active:scale-95"
-                            } disabled:opacity-50`}
-                          >
-                            {isPending ? (
-                              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="w-4 h-4" />
-                            )}
-                            {isPending ? "Collecting..." : "Collected"}
-                          </button>
-                        )}
-
-                        {isCollected && (
+                        {isCollected ? (
                           <div className="flex items-center gap-1.5 text-xs font-mono text-primary">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            Done
+                            Sensor confirmed
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1.5 text-xs font-mono text-muted-foreground/60">
+                            <Wifi className="w-3 h-3 animate-pulse" />
+                            Monitoring
                           </div>
                         )}
                       </div>
